@@ -44,6 +44,8 @@ export interface TrixBoardProps {
   countFor?: (seat: Seat) => number;
   /** Show a countdown bar while awaiting the human. */
   turnTimer?: { limitMs: number; token: string };
+  /** "End deal" claim button (single-player only). */
+  claim?: { canClaim: boolean; onClaim: () => void };
   /** Screen-specific extras rendered inside the board (overlays, leave button). */
   children?: ReactNode;
 }
@@ -59,6 +61,7 @@ export function TrixBoard({
   nameFor,
   countFor,
   turnTimer,
+  claim,
   children,
 }: TrixBoardProps) {
   const label = (s: Seat) => nameFor?.(s) ?? turnName(s, t);
@@ -120,6 +123,11 @@ export function TrixBoard({
 
       <div className="status-dock">
         {status && <div className="status-banner">{status}</div>}
+        {claim?.canClaim && (
+          <button type="button" className="pass-btn small end-btn" onClick={claim.onClaim}>
+            {t('endRound')}
+          </button>
+        )}
       </div>
 
       <div className="hand-dock">

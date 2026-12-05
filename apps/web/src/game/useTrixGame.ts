@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyTrixAction,
+  canClaimTrix,
+  contractsForMode,
   createTrixGame,
   legalPlays,
+  nextSeat,
   sheddingPlayable,
   type Card,
   type CompletedTrick,
@@ -17,6 +20,7 @@ import { chooseTrixAction } from '@tarneeb/ai';
 export const TRIX_HUMAN: Seat = 0;
 const TRICK_REVIEW_MS = 2200;
 const DEAL_END_REVIEW_MS = 2600; // the trick that ENDS the deal lingers longer, so the closing cards are readable
+const NEXT_DEAL_AUTO_MS = 3000; // time to read the deal result before auto-advancing
 const TURN_LIMIT_MS = 5000;
 const QUICK_TURN_MS = 5000; // forced move / completing a trick — nothing to deliberate
 const CONTRACT_SELECT_LIMIT_MS = 15000; // choosing a contract is a real decision, not a reflex play
@@ -36,6 +40,12 @@ function humanTurnLimitMs(s: TrixState): number {
   return TURN_LIMIT_MS;
 }
 
+/** Who will pick the next deal's contract — only they need to confirm "Next deal". */
+function nextKing(s: TrixState): Seat {
+  const kingdomComplete = s.usedContracts.length + 1 >= contractsForMode(s.mode).length;
+  return kingdomComplete ? nextSeat(s.king) : s.king;
+}
+
 function isHumanTurn(s: TrixState): boolean {
   if (s.phase === 'contract-select') return s.king === TRIX_HUMAN;
   if (s.phase === 'doubling') return s.turn === TRIX_HUMAN;
@@ -46,6 +56,17 @@ function isHumanTurn(s: TrixState): boolean {
 function botDelayMs(s: TrixState): number {
   if (s.phase === 'contract-select') return 950;
   return s.phase === 'shedding' ? 700 : 900;
+}
+
+/** Play every seat's turn (bot brain, including the human's) until the deal is
+ *  scored. Used once `canClaimTrix` has proven the outcome can no longer change. */
+function fastForwardDeal(s: TrixState): TrixState {
+  let cur = s;
+  let guard = 0;
+  while (cur.phase === 'playing' && guard++ < 100) {
+    cur = applyTrixAction(cur, chooseTrixAction(cur));
+  }
+  return cur;
 }
 
 export interface TrixGame {
@@ -61,6 +82,12 @@ export interface TrixGame {
   pass: () => void;
   nextDeal: () => void;
   newGame: () => void;
+  /** The human captains the next deal, so "Next deal" needs their own confirm. */
+  nextDealIsHuman: boolean;
+  /** True once no further play by anyone can change this deal's outcome. */
+  canClaim: boolean;
+  /** Claim the deal — fast-forwards straight to the result. */
+  claim: () => void;
 }
 
 export function useTrixGame(mode: TrixMode = 'regular', partnership = false): TrixGame {
@@ -134,6 +161,15 @@ export function useTrixGame(mode: TrixMode = 'regular', partnership = false): Tr
     return () => clearTimeout(t);
   }, [awaitingHuman, turnToken, advance, state]);
 
+  // Advancing to a deal the human doesn't captain isn't a decision either — only
+  // the next king needs to confirm "Next deal"; otherwise move on by itself.
+  useEffect(() => {
+    if (state.phase !== 'deal-over') return;
+    if (nextKing(state) === TRIX_HUMAN) return;
+    const t = setTimeout(() => advance({ type: 'NEXT_DEAL' }), NEXT_DEAL_AUTO_MS);
+    return () => clearTimeout(t);
+  }, [state, advance]);
+
   // Auto-pass a stuck shedding turn — the player has nothing to play, so there's
   // no button to press.
   useEffect(() => {
@@ -198,6 +234,21 @@ export function useTrixGame(mode: TrixMode = 'regular', partnership = false): Tr
     setState(fresh);
   }, [mode, partnership]);
 
+  // Claim: once the deal's outcome is forced regardless of what anyone plays
+  // (checked fresh every render — cheap once few cards remain, which is the only
+  // time it can ever be true), fast-forward straight to the result.
+  const canClaim = state.phase === 'playing' && reviewTrick === null && canClaimTrix(state);
+
+  const claim = useCallback(() => {
+    if (reviewTimer.current) clearTimeout(reviewTimer.current);
+    setReviewTrick(null);
+    const s = stateRef.current;
+    if (s.phase !== 'playing' || !canClaimTrix(s)) return;
+    const post = fastForwardDeal(s);
+    stateRef.current = post;
+    setState(post);
+  }, []);
+
   return {
     state,
     humanSeat: TRIX_HUMAN,
@@ -211,5 +262,8 @@ export function useTrixGame(mode: TrixMode = 'regular', partnership = false): Tr
     pass,
     nextDeal,
     newGame,
+    nextDealIsHuman: state.phase === 'deal-over' && nextKing(state) === TRIX_HUMAN,
+    canClaim,
+    claim,
   };
 }

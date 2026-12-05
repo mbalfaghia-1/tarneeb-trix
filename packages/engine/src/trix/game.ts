@@ -139,6 +139,54 @@ export function applyTrixAction(state: TrixState, action: TrixAction): TrixState
   }
 }
 
+const CLAIM_SEARCH_BUDGET = 20000;
+// With more cards than this still out, no realistic deal is forced yet — skip the
+// search outright so this stays cheap to call on every render for most of a deal.
+const CLAIM_SEARCH_MAX_CARDS = 16;
+
+/**
+ * Is this avoidance deal's outcome (the per-seat score delta) already forced, no
+ * matter how every remaining seat — not just one — chooses to play? Exhaustively
+ * searches every legal continuation from here; true only when every line reaches
+ * the same delta. A sluffed penalty card is captured by whoever wins that trick,
+ * not necessarily its owner, so "my cards are all winners" isn't enough on its
+ * own — this checks the real consequence instead of guessing from hand shape.
+ * Capped by a node budget: a deal with many tricks left is never actually forced
+ * in practice, so running out of budget and answering "no" costs nothing real.
+ */
+export function canClaimTrix(state: TrixState): boolean {
+  if (state.phase !== 'playing') return false;
+  if (state.hands.reduce((n, h) => n + h.length, 0) > CLAIM_SEARCH_MAX_CARDS) return false;
+  let budget = CLAIM_SEARCH_BUDGET;
+  let forced: readonly number[] | null = null;
+  let inconclusive = false;
+
+  const explore = (s: TrixState): void => {
+    if (inconclusive) return;
+    if (budget-- <= 0) {
+      inconclusive = true;
+      return;
+    }
+    if (s.phase !== 'playing') {
+      const delta = s.dealResult?.delta ?? [0, 0, 0, 0];
+      if (forced === null) forced = delta;
+      else if (!deltaEquals(forced, delta)) inconclusive = true;
+      return;
+    }
+    for (const action of getTrixLegalActions(s)) {
+      explore(applyTrixAction(s, action));
+      if (inconclusive) return;
+    }
+  };
+
+  explore(state);
+  return !inconclusive && forced !== null;
+}
+
+function deltaEquals(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 /** Seats holding a doubleable card for this contract, ordered king-first. */
 function eligibleDoublers(
   hands: readonly (readonly Card[])[],

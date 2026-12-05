@@ -10,9 +10,9 @@ import {
   scoreTrixDeal,
   sheddingPlayable,
 } from './rules.js';
-import { applyTrixAction, createTrixGame, getTrixLegalActions } from './game.js';
+import { applyTrixAction, canClaimTrix, createTrixGame, getTrixLegalActions } from './game.js';
 import { trixTeamScores } from './types.js';
-import type { SheddingLayout } from './types.js';
+import type { SheddingLayout, TrixState } from './types.js';
 
 const C = (rank: Card['rank'], suit: Suit): Card => ({ rank, suit });
 const piles = (a: Card[], b: Card[], c: Card[], d: Card[]): Card[][] => [a, b, c, d];
@@ -310,6 +310,82 @@ describe('game flow', () => {
     expect(deals).toBe(20);
     expect(s.kingdomIndex).toBe(3);
     expect(s.winner).not.toBeNull();
+  });
+});
+
+/** Independently re-derives every reachable deal-ending delta from `s`, by brute
+ *  force, to check `canClaimTrix`'s own verdict against. */
+function allReachableDeltas(s: TrixState): Set<string> {
+  const results = new Set<string>();
+  const explore = (state: TrixState): void => {
+    if (state.phase !== 'playing') {
+      results.add(JSON.stringify(state.dealResult?.delta ?? [0, 0, 0, 0]));
+      return;
+    }
+    for (const action of getTrixLegalActions(state)) explore(applyTrixAction(state, action));
+  };
+  explore(s);
+  return results;
+}
+
+describe('canClaimTrix', () => {
+  it('only claims a deal when every legal continuation, by every seat, reaches the same delta', () => {
+    let sawClaimable = false;
+    for (const mode of ['regular', 'complex'] as const) {
+      for (let seed = 1; seed <= 15; seed++) {
+        const rng = makeRng(seed * 31 + 11);
+        let s = createTrixGame({ seed, mode });
+        let guard = 0;
+        while (s.phase !== 'game-over' && guard++ < 5000) {
+          if (s.phase === 'deal-over') {
+            s = applyTrixAction(s, { type: 'NEXT_DEAL' });
+            continue;
+          }
+          if (s.phase === 'playing' && canClaimTrix(s)) {
+            sawClaimable = true;
+            expect(allReachableDeltas(s).size).toBe(1);
+          }
+          const actions = getTrixLegalActions(s);
+          s = applyTrixAction(s, actions[rng.int(actions.length)]!);
+        }
+      }
+    }
+    expect(sawClaimable).toBe(true); // the property isn't vacuously true
+  });
+
+  it('holding the only hearts left is not enough on its own: a sluffed K♥ can still land on whoever wins the trick it was sluffed into', () => {
+    // King of Hearts, doubled by seat 0, who holds only the K♥ and one spade.
+    // Seats 1-3 hold nothing but spades. "Seat 0 is the lone hearts holder" looks
+    // forced at a glance, but seat 0 isn't required to lead the K♥ itself: forced
+    // to follow a spade lead while void in spades on the very last trick, seat 0
+    // may have to sluff the K♥ into a trick someone else wins — who then captures
+    // it. Depending on play order this deal can end -75 (seat 0 self-catches) or
+    // -150/+75 (seat 0 forced out by whoever wins that trick) — genuinely not
+    // forced, so canClaimTrix must say so.
+    const base = createTrixGame({ seed: 9, mode: 'regular' });
+    const s: TrixState = {
+      ...base,
+      phase: 'playing',
+      contract: 'kingOfHearts',
+      doubled: [{ card: C(13, 'H'), by: 0 }],
+      doublePending: [],
+      hands: [
+        [C(13, 'H'), C(2, 'S')],
+        [C(3, 'S'), C(4, 'S')],
+        [C(5, 'S'), C(6, 'S')],
+        [C(7, 'S'), C(8, 'S')],
+      ],
+      currentTrick: [],
+      captured: piles([], [], [], []),
+      tricksTaken: [0, 0, 0, 0],
+      voids: [[], [], [], []] as readonly Suit[][],
+      leader: 0,
+      turn: 0,
+      lastTrick: null,
+      dealResult: null,
+    };
+    expect(canClaimTrix(s)).toBe(false);
+    expect(allReachableDeltas(s).size).toBeGreaterThan(1);
   });
 });
 

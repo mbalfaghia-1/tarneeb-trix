@@ -32,9 +32,10 @@ export function TrixScreen({
       onSetDouble={game.setDouble}
       onPlay={game.playCard}
       turnTimer={{ limitMs: game.turnLimitMs, token: game.turnToken }}
+      claim={{ canClaim: game.canClaim, onClaim: game.claim }}
     >
       {state.phase === 'deal-over' && !game.reviewTrick && (
-        <TrixDealOverlay state={state} onNext={game.nextDeal} t={t} />
+        <TrixDealOverlay state={state} onNext={game.nextDeal} auto={!game.nextDealIsHuman} t={t} />
       )}
       {state.phase === 'game-over' && (
         <TrixGameOverlay state={state} onNewGame={game.newGame} onExit={onExit} t={t} />
