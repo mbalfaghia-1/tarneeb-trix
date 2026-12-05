@@ -28,11 +28,14 @@ export function useScoreboardClearance<T extends HTMLElement>() {
         if (table.style.getPropertyValue(k) !== next) table.style.setProperty(k, next);
       };
       set('--score-bottom', board ? board.bottom - top : 0);
+      set('--score-width', board?.width ?? 0);
       set('--seat-left-h', left?.height ?? 0);
       const key = `${window.innerWidth}x${window.innerHeight}:${table.querySelector(".shedding-board") ? "columns" : "tricks"}`;
       const width = Math.max(left?.width ?? 0, right?.width ?? 0);
       sideW.current = { key, width: sideW.current.key === key ? Math.max(sideW.current.width, width) : width };
       set('--seat-side-w', sideW.current.width);
+      const hand = box('.hand-dock');
+      set('--selection-bottom', hand ? table.getBoundingClientRect().bottom - hand.top + 8 : 0);
     };
     measureRef.current = measure;
     measure();
