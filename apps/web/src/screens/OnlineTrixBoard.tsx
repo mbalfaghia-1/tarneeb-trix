@@ -23,11 +23,14 @@ const TURN_LIMIT_MS = 5000;
 
 export function OnlineTrixBoard({
   view,
+  connected,
   submit,
   onLeave,
   t,
 }: {
   view: RedactedView;
+  /** Mirrors view.occupants — which raw seats currently have a live connection. */
+  connected: readonly boolean[];
   submit: (action: unknown) => void;
   onLeave: () => void;
   t: T;
@@ -49,9 +52,11 @@ export function OnlineTrixBoard({
   }, [real, view.yourTurn, seat, submit]);
 
   const nameFor = (s: Seat) => {
-    const o = view.occupants[(s + seat) % 4];
+    const raw = (s + seat) % 4;
+    const o = view.occupants[raw];
     if (!o) return '';
-    return o.kind === 'bot' ? botDisplayName(o.name, t) : o.name;
+    const name = o.kind === 'bot' ? botDisplayName(o.name, t) : o.name;
+    return o.kind === 'human' && connected[raw] === false ? `${name} (${t('offlineTag')})` : name;
   };
   const countFor = (s: Seat) => view.handCounts[(s + seat) % 4] ?? 0;
 

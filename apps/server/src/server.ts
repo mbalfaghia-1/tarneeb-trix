@@ -414,10 +414,15 @@ export function createGameServer(port: number, dbPath: string = defaultDbPath())
   const broadcast = (code: string) => {
     if (!lobby.hasTable(code)) return;
     if (lobby.isStarted(code)) {
+      // Live right now, not "assigned to a human seat" — a socket that closed
+      // (disconnect, or navigated away) no longer has a conns entry, so this
+      // naturally flips false the instant that happens, with no separate tracking.
+      const occupants = lobby.occupantsOf(code) ?? [];
+      const connected = occupants.map((o) => o.kind === 'bot' || sockAt(o.playerId, code) !== null);
       for (const h of lobby.humansOf(code)) {
         const view = lobby.viewFor(code, h.playerId);
         const sock = sockAt(h.playerId, code);
-        if (view && sock) send(sock, { t: 'view', code, view });
+        if (view && sock) send(sock, { t: 'view', code, view, connected });
       }
     } else {
       const state = lobby.lobbyState(code);
@@ -571,19 +576,16 @@ export function createGameServer(port: number, dbPath: string = defaultDbPath())
         break;
       }
       case 'hello': {
-        // A reconnected socket re-attaches to its player + table and gets the current state.
+        // A reconnected socket re-attaches to its player + table and gets the current
+        // state. Re-broadcasting (rather than a single send back) also tells everyone
+        // else at the table this seat is back online.
         if (!lobby.hasTable(msg.code) || lobby.seatOf(msg.code, msg.playerId) === null) {
           send(conn.socket, { t: 'error', message: 'table not found' });
           break;
         }
         conn.playerId = msg.playerId;
         conn.code = msg.code;
-        if (lobby.isStarted(msg.code)) {
-          const view = lobby.viewFor(msg.code, msg.playerId);
-          if (view) send(conn.socket, { t: 'view', code: msg.code, view });
-        } else {
-          send(conn.socket, { t: 'lobby', state: lobby.lobbyState(msg.code) });
-        }
+        broadcast(msg.code);
         break;
       }
       case 'start': {
@@ -654,20 +656,27 @@ export function createGameServer(port: number, dbPath: string = defaultDbPath())
     });
 
     socket.on('close', () => {
+      // Remove this conn first so `sockAt`/`connOf` (used by `broadcast`'s connected-ness
+      // check below) correctly see this player as offline, not just this socket as closed.
+      conns.delete(socket);
       // Drop out of any matchmaking queue.
       if (conn.queue && conn.playerId) {
         const { game, partnership } = conn.queue;
         lobby.dequeue(game, partnership, conn.playerId);
         broadcastQueue(game, partnership);
       }
-      // Pre-start: free the seat so the table stays tidy. Post-start we keep the seat
-      // (reconnection / bot-takeover is a later refinement).
-      if (conn.code && conn.playerId && !lobby.isStarted(conn.code)) {
+      if (conn.code && conn.playerId) {
         const code = conn.code;
-        lobby.leave(code, conn.playerId);
-        broadcast(code);
+        if (lobby.isStarted(code)) {
+          // Keep the seat — the turn timer covers a stalled turn, and a reconnect can
+          // always re-attach to it (see 'hello'). Just tell the rest of the table.
+          broadcast(code);
+        } else {
+          // Pre-start: free the seat so the table stays tidy.
+          lobby.leave(code, conn.playerId);
+          broadcast(code);
+        }
       }
-      conns.delete(socket);
       broadcastPresence();
     });
   });

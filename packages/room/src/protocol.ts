@@ -35,7 +35,9 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { readonly t: 'lobby'; readonly state: LobbyState }
-  | { readonly t: 'view'; readonly code: string; readonly view: RedactedView }
+  // `connected` mirrors `view.occupants` (bots are always true) — lets a client show
+  // a "disconnected" badge on a teammate's seat without the pure Room knowing sockets exist.
+  | { readonly t: 'view'; readonly code: string; readonly view: RedactedView; readonly connected: readonly boolean[] }
   | { readonly t: 'queued'; readonly game: GameKind; readonly partnership: boolean; readonly size: number; readonly needed: number; readonly names: readonly string[] }
   | { readonly t: 'presence'; readonly online: number } // players currently connected
   | { readonly t: 'error'; readonly message: string };

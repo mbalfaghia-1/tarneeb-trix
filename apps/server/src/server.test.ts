@@ -77,6 +77,49 @@ describe('game server over WebSocket', () => {
     }
   });
 
+  it('a mid-game disconnect keeps the seat, tells the table, and a reconnect restores it', async () => {
+    const wss = createGameServer(0, ':memory:');
+    const port = (wss.address() as AddressInfo).port;
+    try {
+      const a = await connect(port);
+      let b = await connect(port);
+
+      send(a, { t: 'create', playerId: 'A', name: 'A', game: 'tarneeb' });
+      const created = (await nextMsg(a, (m) => m.t === 'lobby')) as Extract<ServerMsg, { t: 'lobby' }>;
+      const code = created.state.code;
+      send(b, { t: 'join', playerId: 'B', name: 'B', code });
+      await nextMsg(b, (m) => m.t === 'lobby' && !m.state.started);
+
+      const aViewP = nextMsg(a, (m) => m.t === 'view');
+      send(a, { t: 'start', playerId: 'A', code });
+      await aViewP;
+
+      // B's socket drops mid-game. A (still connected) should be told B went offline,
+      // and B's seat must still be theirs — not handed to a bot.
+      const aSeesOffline = nextMsg(
+        a,
+        (m) => m.t === 'view' && m.connected[1] === false,
+      ) as Promise<Extract<ServerMsg, { t: 'view' }>>;
+      b.close();
+      const offlineView = await aSeesOffline;
+      expect(offlineView.view.occupants[1]).toMatchObject({ kind: 'human', playerId: 'B' });
+
+      // B reconnects with a fresh socket and 'hello's back in.
+      b = await connect(port);
+      const bReattached = nextMsg(b, (m) => m.t === 'view');
+      const aSeesOnline = nextMsg(a, (m) => m.t === 'view' && m.connected[1] === true);
+      send(b, { t: 'hello', playerId: 'B', code });
+      const bv = (await bReattached) as Extract<ServerMsg, { t: 'view' }>;
+      expect(bv.view.seat).toBe(1);
+      await aSeesOnline; // confirms the rest of the table was told B is back
+
+      a.close();
+      b.close();
+    } finally {
+      wss.close();
+    }
+  });
+
   it('reports an error for an illegal action instead of crashing', async () => {
     const wss = createGameServer(0, ':memory:');
     const port = (wss.address() as AddressInfo).port;

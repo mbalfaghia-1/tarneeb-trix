@@ -119,6 +119,11 @@ export class Lobby {
     return this.tables.get(code)?.humans ?? [];
   }
 
+  /** Seat occupants of a started table (null pre-start) — for connection-status broadcasts. */
+  occupantsOf(code: string): readonly SeatOccupant[] | null {
+    return this.tables.get(code)?.room?.occupants ?? null;
+  }
+
   viewFor(code: string, playerId: PlayerId): RedactedView | null {
     const t = this.tables.get(code);
     if (!t || !t.room) return null;

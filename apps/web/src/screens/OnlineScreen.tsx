@@ -33,10 +33,22 @@ export function OnlineScreen({ t, onRankings }: { t: T; onRankings: () => void }
 
   // --- in a started game → show the board (a view only arrives after start) ---
   if (game.view) {
+    // A dropped connection doesn't blank the board — it's reconnecting quietly
+    // behind the scenes (see useOnlineGame), so just flag it, don't replace the view.
+    const banner =
+      game.status === 'reconnecting' || game.status === 'error' ? (
+        <div className="reconnect-banner">{t('reconnecting')}</div>
+      ) : null;
     return game.view.game === 'tarneeb' ? (
-      <OnlineTarneebBoard view={game.view} submit={game.submit} onLeave={game.leave} t={t} />
+      <>
+        {banner}
+        <OnlineTarneebBoard view={game.view} connected={game.connected} submit={game.submit} onLeave={game.leave} t={t} />
+      </>
     ) : (
-      <OnlineTrixBoard view={game.view} submit={game.submit} onLeave={game.leave} t={t} />
+      <>
+        {banner}
+        <OnlineTrixBoard view={game.view} connected={game.connected} submit={game.submit} onLeave={game.leave} t={t} />
+      </>
     );
   }
 
