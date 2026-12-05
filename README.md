@@ -13,16 +13,23 @@ Built as a TypeScript monorepo around a pure, framework-agnostic rules engine.
 ```
 packages/
   engine/   Pure TypeScript, zero dependencies. Cards, deal, and the full
-            Tarneeb state machine (bidding → trump → 13 tricks → scoring).
+            Tarneeb + Trix/Trix Complex state machines (bidding/contracts →
+            trump/avoidance → trick play or shedding → scoring).
             One source of truth for the rules; reused by UI, AI, and server.
-  ai/       Rule-based bots implementing the B1 / T1–T11 / D1–D2 playbook:
-            card counting, void inference, trump drawing, partnership signals.
-            knowledge.ts = public-info inference; play.ts = tactics; bot.ts = bidding + entry.
+  ai/       Rule-based bots: Tarneeb's B1 / T1–T11 / D1–D2 playbook (card
+            counting, void inference, trump drawing, partnership signals) and
+            a matching Trix playbook (avoidance play + shedding tactics).
+  room/     Transport-agnostic multiplayer room: wraps an engine game with
+            seats/bots, redacted per-seat views, and the paced online-play
+            driver. The shared client/server wire protocol also lives here.
 apps/
-  web/      (next) React + TypeScript (Vite). Responsive table UI, PWA-installable
-            so it also runs in mobile browsers.
-  server/   (later) Node + WebSockets for online multiplayer.
-  mobile/   (later) Expo / React Native, reusing engine + shared React code.
+  web/      React + TypeScript (Vite). Responsive table UI, PWA-installable,
+            single-player vs bots and online multiplayer, sign-in + rankings,
+            Arabic/English with RTL.
+  server/   Node + WebSockets for online multiplayer: lobby/matchmaking,
+            auth (Google + email/password), rankings.
+  mobile/   (later) Expo / React Native, reusing engine + shared React code —
+            not started.
 ```
 
 ## Roadmap
@@ -33,9 +40,18 @@ apps/
    - [x] AI: full playbook — B1 bidding + T1–T11 / D1–D2 play on a card-counting /
      void-inference / outstanding-card layer (`packages/ai`: `knowledge.ts` + `play.ts`).
      Wins 100% vs random over 200 games; unit-tested per tactic.
-2. Online multiplayer (server + matchmaking + "play with friends")
-3. Trix + Trix Complex (regular / kingdoms / contracts, individual & partnership)
-4. Mobile app packaging
+2. [x] **Trix + Trix Complex**, single-player vs AI — regular/kingdoms/contracts
+   (King of Hearts, Diamonds, Queens, Collection, shedding), individual & partnership
+   scoring, a Trix-specific bot playbook, and a "claim" to end an avoidance deal early
+   once every legal continuation is proven (by exhaustive search) to reach the same score.
+3. [x] **Online multiplayer** (`apps/server` + `packages/room`) — create/join a table
+   by code or public quick-match, both games, a per-turn bot-takeover timer so a stalled
+   human never stalls the table, and a reconnect/disconnect flow (auto-reconnect with
+   backoff, a non-blocking "reconnecting" banner, a per-seat offline indicator — seats
+   are never reassigned, so a reconnect always restores your seat).
+4. **Hardening the online path** — no end-to-end test drives a full multiplayer game
+   over real sockets yet (lobby/auth/room are unit-tested in isolation); add one.
+5. Mobile app packaging — not started.
 
 ## Where the code lives
 
@@ -61,16 +77,25 @@ powershell -File C:\Projects\tarneeb-trix\scripts\sync-to-drive.ps1
 ## Getting started
 
 ```bash
-npm install                  # install workspace dev deps (from C:\Projects\tarneeb-trix)
-npm run dev -w @tarneeb/web  # play Tarneeb vs 3 bots at http://localhost:5173
-npm test                     # run the engine's test suite (Vitest) — 18 tests
-npm run typecheck            # type-check all workspaces
-npm run build                # production build of the web app
+npm install                            # install workspace dev deps (from C:\Projects\tarneeb-trix)
+npm run dev -w @tarneeb/web            # play vs bots (Tarneeb/Trix/Trix Complex) at http://localhost:5173
+npm test                               # engine test suite only (Vitest) — see package.json
+npm test --workspaces --if-present     # every workspace's tests (engine, ai, room, server)
+npm run typecheck                      # type-check all workspaces
+npm run build                          # production build of the web app
 ```
 
-You play the bottom seat; the other three are bots. Bid or pass, name trump if
-you win the bid, then click a highlighted card to play. Toggle Arabic/English
-from the top bar.
+You play the bottom seat; the other three are bots. For Tarneeb: bid or pass, name
+trump if you win the bid, then click a highlighted card to play. For Trix: the
+"king" picks a contract each deal, then play or double as the contract calls for.
+Toggle Arabic/English from the top bar.
+
+To try online multiplayer locally, also run the game server (separate terminal):
+
+```bash
+npm run build -w @tarneeb/server
+node apps/server/dist/server.js   # listens on ws://localhost:8787 by default
+```
 
 ## Engine quick tour
 
