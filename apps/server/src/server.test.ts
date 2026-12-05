@@ -120,6 +120,59 @@ describe('game server over WebSocket', () => {
     }
   });
 
+  it('a disconnect while queued for quick-match drops them from the queue, not just their socket', async () => {
+    const wss = createGameServer(0, ':memory:');
+    const port = (wss.address() as AddressInfo).port;
+    try {
+      let a = await connect(port);
+      const b = await connect(port);
+      const c = await connect(port);
+
+      // Three queue for a 4-player quick-match; each gets a 'queued' update as the
+      // queue fills (not yet matched — NEEDED is 4).
+      send(a, { t: 'quickmatch', playerId: 'A', name: 'A', game: 'tarneeb' });
+      await nextMsg(a, (m) => m.t === 'queued' && m.size === 1);
+      send(b, { t: 'quickmatch', playerId: 'B', name: 'B', game: 'tarneeb' });
+      await nextMsg(a, (m) => m.t === 'queued' && m.size === 2);
+      send(c, { t: 'quickmatch', playerId: 'C', name: 'C', game: 'tarneeb' });
+      const queuedAt3 = (await nextMsg(
+        a,
+        (m) => m.t === 'queued' && m.size === 3,
+      )) as Extract<ServerMsg, { t: 'queued' }>;
+      expect(queuedAt3.names).toEqual(['A', 'B', 'C']);
+
+      // B disconnects while still only queued (never matched into a table).
+      const bDropped = nextMsg(a, (m) => m.t === 'queued' && m.size === 2) as Promise<
+        Extract<ServerMsg, { t: 'queued' }>
+      >;
+      b.close();
+      const afterDrop = await bDropped;
+      expect(afterDrop.names).toEqual(['A', 'C']); // B is gone, not just unreachable
+
+      // A reconnects (simulating a blip) and re-queues; a 4th joins to force the match.
+      // B must NOT be pulled in from some stale queue entry — only A, C, and the two
+      // genuinely-queued newcomers should ever be seated.
+      a.close();
+      a = await connect(port);
+      send(a, { t: 'quickmatch', playerId: 'A', name: 'A', game: 'tarneeb' });
+      const d = await connect(port);
+      send(d, { t: 'quickmatch', playerId: 'D', name: 'D', game: 'tarneeb' });
+      const e = await connect(port);
+      send(e, { t: 'quickmatch', playerId: 'E', name: 'E', game: 'tarneeb' });
+
+      const av = (await nextMsg(a, (m) => m.t === 'view')) as Extract<ServerMsg, { t: 'view' }>;
+      const seated = av.view.occupants.filter((o) => o.kind === 'human').map((o) => o.name);
+      expect(seated.sort()).toEqual(['A', 'C', 'D', 'E']);
+
+      a.close();
+      c.close();
+      d.close();
+      e.close();
+    } finally {
+      wss.close();
+    }
+  });
+
   it('reports an error for an illegal action instead of crashing', async () => {
     const wss = createGameServer(0, ':memory:');
     const port = (wss.address() as AddressInfo).port;
