@@ -1,6 +1,5 @@
 import { SEATS, trixTeamScores, type Seat, type TrixState } from '@tarneeb/engine';
 import { turnName } from '../../game/labels';
-import { contractName } from '../../game/trixLabels';
 import { Confetti } from '../Confetti';
 import type { T } from '../../i18n';
 
@@ -22,37 +21,6 @@ function ScoreRows({ state, t, delta }: { state: TrixState; t: T; delta?: readon
           </div>
         );
       })}
-    </div>
-  );
-}
-
-export function TrixDealOverlay({
-  state,
-  onNext,
-  t,
-  auto = false,
-}: {
-  state: TrixState;
-  onNext: () => void;
-  t: T;
-  /** Online: the server advances automatically — show a note instead of a button. */
-  auto?: boolean;
-}) {
-  const dr = state.dealResult;
-  if (!dr) return null;
-  return (
-    <div className="overlay">
-      <div className="panel">
-        <div className="panel-title">{contractName(t, dr.contract)}</div>
-        <ScoreRows state={state} t={t} delta={dr.delta} />
-        {auto ? (
-          <div className="overlay-auto">{t('nextDeal')}…</div>
-        ) : (
-          <button type="button" className="primary-btn" onClick={onNext}>
-            {t('nextDeal')}
-          </button>
-        )}
-      </div>
     </div>
   );
 }

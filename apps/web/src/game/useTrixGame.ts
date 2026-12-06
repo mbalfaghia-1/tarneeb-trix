@@ -2,10 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyTrixAction,
   canClaimTrix,
-  contractsForMode,
   createTrixGame,
   legalPlays,
-  nextSeat,
   sheddingPlayable,
   type Card,
   type CompletedTrick,
@@ -38,12 +36,6 @@ function humanTurnLimitMs(s: TrixState): number {
     return QUICK_TURN_MS;
   }
   return TURN_LIMIT_MS;
-}
-
-/** Who will pick the next deal's contract — only they need to confirm "Next deal". */
-function nextKing(s: TrixState): Seat {
-  const kingdomComplete = s.usedContracts.length + 1 >= contractsForMode(s.mode).length;
-  return kingdomComplete ? nextSeat(s.king) : s.king;
 }
 
 function isHumanTurn(s: TrixState): boolean {
@@ -82,8 +74,6 @@ export interface TrixGame {
   pass: () => void;
   nextDeal: () => void;
   newGame: () => void;
-  /** The human captains the next deal, so "Next deal" needs their own confirm. */
-  nextDealIsHuman: boolean;
   /** True once no further play by anyone can change this deal's outcome. */
   canClaim: boolean;
   /** Claim the deal — fast-forwards straight to the result. */
@@ -161,11 +151,10 @@ export function useTrixGame(mode: TrixMode = 'regular', partnership = false): Tr
     return () => clearTimeout(t);
   }, [awaitingHuman, turnToken, advance, state]);
 
-  // Advancing to a deal the human doesn't captain isn't a decision either — only
-  // the next king needs to confirm "Next deal"; otherwise move on by itself.
+  // Deal over: no further decision for anyone, just a scored pause — move on by
+  // itself rather than waiting on a button click.
   useEffect(() => {
     if (state.phase !== 'deal-over') return;
-    if (nextKing(state) === TRIX_HUMAN) return;
     const t = setTimeout(() => advance({ type: 'NEXT_DEAL' }), NEXT_DEAL_AUTO_MS);
     return () => clearTimeout(t);
   }, [state, advance]);
@@ -262,7 +251,6 @@ export function useTrixGame(mode: TrixMode = 'regular', partnership = false): Tr
     pass,
     nextDeal,
     newGame,
-    nextDealIsHuman: state.phase === 'deal-over' && nextKing(state) === TRIX_HUMAN,
     canClaim,
     claim,
   };

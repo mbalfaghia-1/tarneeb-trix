@@ -18,6 +18,8 @@ export const HUMAN_SEAT: Seat = 0;
 const TRICK_REVIEW_MS = 2200;
 /** The trick that ENDS the hand lingers longer, so its closing cards are readable. */
 const DEAL_END_REVIEW_MS = 2600;
+/** Time to read the hand result (via the score banner) before auto-advancing. */
+const NEXT_HAND_AUTO_MS = 3000;
 
 /** Seconds the human has to act before the bot brain auto-plays for them. */
 const TURN_LIMIT_MS = 5000;
@@ -125,6 +127,15 @@ export function useTarneebGame(): TarneebGame {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
+  }, [state, reviewTrick]);
+
+  // Hand over: no further decision for anyone, just a scored pause — move on by itself
+  // rather than waiting on a button click.
+  useEffect(() => {
+    if (state.phase !== 'hand-over') return;
+    if (reviewTrick !== null) return;
+    const t = setTimeout(() => setState((s) => applyAction(s, { type: 'NEXT_HAND' })), NEXT_HAND_AUTO_MS);
+    return () => clearTimeout(t);
   }, [state, reviewTrick]);
 
   const awaitingHuman = isHumanDecision(state) && reviewTrick === null;

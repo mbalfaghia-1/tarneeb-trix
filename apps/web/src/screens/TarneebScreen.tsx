@@ -3,7 +3,7 @@ import { useGameSounds } from '../lib/useGameSounds';
 import { useRecordOutcome } from '../game/useRecordOutcome';
 import type { T } from '../i18n';
 import { TarneebBoard } from '../components/TarneebBoard';
-import { GameOverOverlay, HandOverOverlay } from '../components/Overlays';
+import { GameOverOverlay } from '../components/Overlays';
 
 export function TarneebScreen({ t, onExit }: { t: T; onExit?: () => void }) {
   const game = useTarneebGame();
@@ -24,9 +24,6 @@ export function TarneebScreen({ t, onExit }: { t: T; onExit?: () => void }) {
       turnTimer={{ limitMs: game.turnLimitMs, token: game.turnToken }}
       claim={{ canClaim: game.canClaim, onClaim: game.claim }}
     >
-      {state.phase === 'hand-over' && !game.reviewTrick && (
-        <HandOverOverlay state={state} onNext={game.nextHand} t={t} />
-      )}
       {state.phase === 'game-over' && !game.reviewTrick && (
         <GameOverOverlay state={state} onNewGame={game.newGame} onExit={onExit} t={t} />
       )}

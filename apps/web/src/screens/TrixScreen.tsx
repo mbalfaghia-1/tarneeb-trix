@@ -4,7 +4,7 @@ import { useTrixSounds } from '../lib/useTrixSounds';
 import { useRecordOutcome } from '../game/useRecordOutcome';
 import type { T } from '../i18n';
 import { TrixBoard } from '../components/trix/TrixBoard';
-import { TrixDealOverlay, TrixGameOverlay } from '../components/trix/TrixOverlays';
+import { TrixGameOverlay } from '../components/trix/TrixOverlays';
 
 export function TrixScreen({
   t,
@@ -34,9 +34,6 @@ export function TrixScreen({
       turnTimer={{ limitMs: game.turnLimitMs, token: game.turnToken }}
       claim={{ canClaim: game.canClaim, onClaim: game.claim }}
     >
-      {state.phase === 'deal-over' && !game.reviewTrick && (
-        <TrixDealOverlay state={state} onNext={game.nextDeal} auto={!game.nextDealIsHuman} t={t} />
-      )}
       {state.phase === 'game-over' && (
         <TrixGameOverlay state={state} onNewGame={game.newGame} onExit={onExit} t={t} />
       )}

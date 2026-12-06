@@ -1,5 +1,5 @@
 import { contractsForMode, type TrixContract, type TrixState } from '@tarneeb/engine';
-import { CONTRACT_ICON, contractDesc, contractName } from '../../game/trixLabels';
+import { CONTRACT_ICON, contractName } from '../../game/trixLabels';
 import type { T } from '../../i18n';
 
 export function ContractModal({
@@ -23,7 +23,6 @@ export function ContractModal({
             </span>
             <span className="c-text">
               <span className="c-name">{contractName(t, c)}</span>
-              <span className="c-desc">{contractDesc(t, c)}</span>
             </span>
           </button>
         ))}
