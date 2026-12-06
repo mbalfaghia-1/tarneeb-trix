@@ -225,8 +225,15 @@ export function useTrixGame(mode: TrixMode = 'regular', partnership = false): Tr
 
   // Claim: once the deal's outcome is forced regardless of what anyone plays
   // (checked fresh every render — cheap once few cards remain, which is the only
-  // time it can ever be true), fast-forward straight to the result.
-  const canClaim = state.phase === 'playing' && reviewTrick === null && canClaimTrix(state);
+  // time it can ever be true), fast-forward straight to the result. Only offered
+  // to the human when they themselves hold the run of winners — i.e. they took
+  // the last trick — so it reads as "my cards are all winners" rather than a
+  // decision that isn't really theirs to make (e.g. a bot's cards are forced).
+  const canClaim =
+    state.phase === 'playing' &&
+    reviewTrick === null &&
+    state.lastTrick?.winner === TRIX_HUMAN &&
+    canClaimTrix(state);
 
   const claim = useCallback(() => {
     if (reviewTimer.current) clearTimeout(reviewTimer.current);
